@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dragon Snake</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111;
+            color: #fff;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+            overflow: auto;
+            /* Allow scrolling for large fixed maps */
+        }
+
+        canvas {
+            background-color: #000;
+            display: block;
+            border: 4px solid #333;
+            /* Flex rendering handled by container alignment, but we want it centered */
+            margin: auto;
+        }
+
+        #ui-layer {
+            /* Position static to sit in flex flow */
+            width: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 10;
+            background: #111;
+        }
+
+        .hud {
+            padding: clamp(10px, 1.5vw, 20px);
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            text-transform: uppercase;
+            font-size: clamp(10px, 4vw, 14px);
+            text-shadow: 2px 2px 0 #000;
+            gap: 10px;
+            white-space: nowrap;
+        }
+
+        .hud>div:first-child {
+            justify-self: start;
+        }
+
+        .hud>div:last-child {
+            justify-self: end;
+        }
+
+        .pause-btn-container {
+            justify-self: center;
+            /* Overlapping HUD slightly if not careful, but HUD is flex space-between so it's fine */
+            pointer-events: auto;
+        }
+
+        #pause-btn-ui {
+            background: transparent;
+            border: 2px solid #fff;
+            color: #fff;
+            font-family: inherit;
+            font-size: clamp(10px, 3.5vw, 12px);
+            padding: 5px 10px;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        #pause-btn-ui:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        #start-screen,
+        #game-over-screen,
+        #pause-menu,
+        #confirmation-modal,
+        #settings-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            text-align: center;
+            z-index: 20;
+        }
+
+        #confirmation-modal,
+        #settings-screen {
+            z-index: 30;
+            background: rgba(0, 0, 0, 0.95);
+        }
+
+        h1 {
+            color: #d32f2f;
+            text-shadow: 4px 4px 0 #5b0000;
+            font-size: 48px;
+            margin-bottom: 20px;
+            letter-spacing: 2px;
+        }
+
+        p {
+            font-size: 16px;
+            line-height: 1.5;
+            color: #ddd;
+            margin-top: 5px;
+        }
+
+        .btn {
+            background: #d32f2f;
+            color: #fff;
+            border: 4px solid #ff6659;
+            padding: 15px 30px;
+            font-family: inherit;
+            font-size: 16px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: transform 0.1s, background 0.2s;
+            box-shadow: 0 5px 0 #9a0007;
+            margin: 10px;
+            min-width: 200px;
+        }
+
+        .btn:hover {
+            background: #f44336;
+            transform: translateY(-2px);
+            box-shadow: 0 7px 0 #9a0007;
+        }
+
+        .btn.selected {
+            background-color: #f44336;
+            /* Same as hover */
+            transform: translateY(-2px);
+            /* Same as hover */
+            box-shadow: 0 7px 0 #9a0007;
+            /* Same as hover */
+        }
+
+        .btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #9a0007;
+        }
+
+        .btn-secondary {
+            background: #555;
+            border-color: #777;
+            box-shadow: 0 5px 0 #333;
+        }
+
+        .btn-secondary:hover {
+            background: #666;
+            box-shadow: 0 7px 0 #333;
+        }
+
+        .btn-secondary.selected {
+            background: #666;
+            transform: translateY(-2px);
+            box-shadow: 0 7px 0 #333;
+        }
+
+        .btn-secondary:active {
+            box-shadow: 0 2px 0 #333;
+        }
+
+        .selector-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: #ffd700;
+            margin-bottom: 20px;
+        }
+
+        .setting-row {
+            margin-bottom: 30px;
+            padding: 10px;
+            border: 2px solid transparent;
+            border-radius: 10px;
+            transition: border-color 0.2s, background 0.2s;
+        }
+
+        .setting-row.selected {
+            border-color: #d32f2f;
+            background: rgba(211, 47, 47, 0.1);
+        }
+
+        .setting-label {
+            font-size: 16px;
+            color: #aaa;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .selector-btn {
+            background: transparent;
+            border: none;
+            color: #fff;
+            font-family: inherit;
+            font-size: 32px;
+            cursor: pointer;
+            padding: 0 20px;
+        }
+
+        .selector-btn:hover {
+            color: #d32f2f;
+        }
+
+        .settings-desc {
+            font-size: 14px;
+            color: #aaa;
+            margin-bottom: 30px;
+            max-width: 600px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .pulse-text {
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                opacity: 1;
+            }
+
+            50% {
+                transform: scale(1.05);
+                opacity: 0.8;
+            }
+
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="game-container">
+        <div id="ui-layer">
+            <div class="hud">
+                <div>Score: <span id="score">0</span></div>
+                <div class="pause-btn-container">
+                    <button id="pause-btn-ui">Pause (Esc)</button>
+                </div>
+                <div>Speed: <span id="speed">1.0</span>x</div>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen">
+            <h1>DRAGON SNAKE</h1>
+            <p id="start-instructions">Use Arrow Keys to Move<br>Eat Small Dragons to Grow<br>Avoid Walls & Your Tail
+            </p>
+            <button class="btn pulse-text" id="start-btn">Play Game</button>
+            <button class="btn btn-secondary" id="settings-btn">Settings</button>
+        </div>
+
+        <div id="settings-screen" class="hidden">
+            <h1>SETTINGS</h1>
+
+            <div class="setting-row">
+                <span class="setting-label">DIFFICULTY</span>
+                <div class="selector-container">
+                    <button class="selector-btn" id="prev-level">&lt;</button>
+                    <span id="level-name">NORMAL</span>
+                    <button class="selector-btn" id="next-level">&gt;</button>
+                </div>
+                <p class="settings-desc" id="level-desc">
+                    Standard speed. Standard grid.
+                </p>
+            </div>
+
+            <div class="setting-row">
+                <div class="setting-label">Controls</div>
+                <div class="selector-container">
+                    <button class="selector-btn" id="prev-ctrl">&lt;</button>
+                    <div class="value-display" id="ctrl-name">ARROWS</div>
+                    <button class="selector-btn" id="next-ctrl">&gt;</button>
+                </div>
+            </div>
+
+            <div class="setting-row">
+                <div class="setting-label">Screen Size</div>
+                <div class="selector-container">
+                    <button class="selector-btn" id="prev-size">&lt;</button>
+                    <div class="value-display" id="size-name">FULL SCREEN</div>
+                    <button class="selector-btn" id="next-size">&gt;</button>
+                </div>
+            </div>
+
+            <div class="setting-row" style="justify-content: center; margin-top: 10px;">
+                <button class="btn btn-secondary" id="reset-settings-btn"
+                    style="font-size: 14px; padding: 5px 10px;">Reset to Defaults</button>
+            </div>
+
+            <button class="btn btn-secondary" id="s-back-btn">Back</button>
+        </div>
+
+        <div id="pause-menu" class="hidden">
+            <h1>PAUSED</h1>
+            <button class="btn" id="resume-btn">Resume</button>
+            <button class="btn btn-secondary" id="restart-menu-btn">Restart</button>
+            <button class="btn btn-secondary" id="quit-menu-btn">Quit</button>
+        </div>
+
+        <div id="confirmation-modal" class="hidden">
+            <h1 id="confirm-title">ARE YOU SURE?</h1>
+            <p id="confirm-text">Progress will be lost.</p>
+            <button class="btn" id="confirm-yes-btn">YES</button>
+            <button class="btn btn-secondary" id="confirm-no-btn">NO</button>
+        </div>
+
+        <div id="game-over-screen" class="hidden">
+            <h1>GAME OVER</h1>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <div class="selector-container" style="flex-direction: column;">
+                <button class="btn" id="restart-btn">Play Again</button>
+                <button class="btn btn-secondary" id="quit-game-over-btn">Quit to Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        let CANVAS_WIDTH = 800; // Will be dynamic
+        let CANVAS_HEIGHT = 600; // Will be dynamic
+        let GRID_SIZE = 20;
+        let TILE_COUNT_X = 40;
+        let TILE_COUNT_Y = 30;
+
+        // Game Constants
+        const BASE_SPEED_MS = 150;
+        const FOOD_LIFETIME_MS = 30000;
+        const SPEED_INCREMENT_STEP = 5; // Every 5 food
+        const SPEED_INCREMENT_PCT = 0.90; // 10% faster (interval * 0.9)
+
+        // Complexity Settings
+        const DIFFICULTY = {
+            0: { name: 'SUPER EASY', speedMult: 3.0, gridSize: 40, showGrid: true, bombs: false, desc: "Objects are 2x larger. Speed is 3x slower. Grid lines visible." },
+            1: { name: 'EASY', speedMult: 2.0, gridSize: 20, showGrid: true, bombs: false, desc: "Speed is 2x slower. Grid lines visible." },
+            2: { name: 'NORMAL', speedMult: 1.0, gridSize: 20, showGrid: false, bombs: false, desc: "Standard speed and visuals." },
+            3: { name: 'HARD', speedMult: 1.0, gridSize: 20, showGrid: false, bombs: true, bombCount: [2, 3], bombDur: 5000, desc: "Random bombs appear near food! Hitting a bomb ends the game." },
+            4: { name: 'SUPER HARD', speedMult: 0.66, gridSize: 20, showGrid: false, bombs: true, bombCount: [3, 5], bombDur: 5000, desc: "1.5x Faster. More bombs appear near food! Extreme challenge." }
+        };
+
+        // --- Local Storage System ---
+        const GameStorage = {
+            save: function (key, value) {
+                try {
+                    localStorage.setItem('dragon_snake_' + key, JSON.stringify(value));
+                } catch (e) { console.error('Storage save failed', e); }
+            },
+            load: function (key, defaultValue) {
+                try {
+                    const item = localStorage.getItem('dragon_snake_' + key);
+                    return item ? JSON.parse(item) : defaultValue;
+                } catch (e) {
+                    console.error('Storage load failed', e);
+                    return defaultValue;
+                }
+            },
+            reset: function () {
+                localStorage.removeItem('dragon_snake_difficulty');
+                localStorage.removeItem('dragon_snake_controlScheme');
+                localStorage.removeItem('dragon_snake_mapSize');
+                location.reload(); // Simple reload to clear state or we can reset vars manually
+            }
+        };
+
+        // Initialize Settings from Storage
+        let currentDifficultyIdx = GameStorage.load('difficulty', 2); // Default to Normal (2)
+        let controlScheme = GameStorage.load('controlScheme', 'ARROWS'); // Default ARROWS
+        let mapSizeSetting = GameStorage.load('mapSize', 'FULL'); // Default FULL
+
+        // Colors
+        const COLORS = {
+            bg: '#000000',
+            dragonHead: '#ffd700', // Gold
+            dragonBody: '#4caf50', // Green
+            dragonBodyAlt: '#388e3c',
+            food: '#ff5252', // Red
+            foodPulse: '#ff8a80',
+            particle: ['#ffeb3b', '#ff9800', '#ff5722'],
+            bomb: '#7c4dff', // Purple bomb
+            bombWarn: '#b388ff',
+            grid: '#222'
+        };
+
+        // --- Audio System ---
+        const AudioSys = {
+            ctx: null,
+            init: function () {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            },
+            playTone: function (freq, type, duration, vol = 0.1) {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            },
+            playEat: function () {
+                this.playTone(600, 'square', 0.1, 0.1);
+                setTimeout(() => this.playTone(800, 'square', 0.1, 0.1), 50);
+            },
+            playCrash: function () {
+                this.playTone(150, 'sawtooth', 0.5, 0.2);
+                setTimeout(() => this.playTone(100, 'sawtooth', 0.4, 0.2), 100);
+            }
+        };
+
+        // --- Game Classes ---
+        class Particle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 4;
+                this.vy = (Math.random() - 0.5) * 4;
+                this.life = 1.0;
+                this.color = COLORS.particle[Math.floor(Math.random() * COLORS.particle.length)];
+                this.size = Math.random() * 3 + 2;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= 0.05;
+                this.size *= 0.95;
+            }
+            draw(ctx) {
+                ctx.fillStyle = this.color;
+                ctx.globalAlpha = Math.max(0, this.life);
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        class Food {
+            constructor(snakeBody) {
+                this.spawn(snakeBody);
+                this.pulseTime = 0;
+                this.spawnTime = Date.now();
+            }
+
+            spawn(snakeBody) {
+                let valid = false;
+                while (!valid) {
+                    this.x = Math.floor(Math.random() * TILE_COUNT_X);
+                    this.y = Math.floor(Math.random() * TILE_COUNT_Y);
+                    valid = !snakeBody.some(seg => seg.x === this.x && seg.y === this.y);
+                }
+                this.spawnTime = Date.now();
+            }
+
+            update() {
+                this.pulseTime += 0.1;
+                if (Date.now() - this.spawnTime > FOOD_LIFETIME_MS) {
+                    return false; // Expired
+                }
+                return true;
+            }
+
+            draw(ctx) {
+                const centerX = this.x * GRID_SIZE + GRID_SIZE / 2;
+                const centerY = this.y * GRID_SIZE + GRID_SIZE / 2;
+                const pulse = (Math.sin(this.pulseTime) + 1) / 2; // 0 to 1
+                const size = GRID_SIZE / 2 + pulse * 2;
+
+                ctx.fillStyle = pulse > 0.5 ? COLORS.foodPulse : COLORS.food;
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, size, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Progress bar
+                const timeLeft = Math.max(0, FOOD_LIFETIME_MS - (Date.now() - this.spawnTime));
+                const pct = timeLeft / FOOD_LIFETIME_MS;
+                if (pct < 1) {
+                    ctx.fillStyle = `hsl(${120 * pct}, 100%, 50%)`;
+                    ctx.fillRect(this.x * GRID_SIZE, this.y * GRID_SIZE - 4, GRID_SIZE * pct, 3);
+                }
+            }
+        }
+
+        class Bomb {
+            constructor(snakeBody, foodPos, count) {
+                this.x = 0;
+                this.y = 0;
+                this.spawn(snakeBody, foodPos);
+                this.spawnTime = Date.now();
+                this.duration = DIFFICULTY[currentDifficultyIdx].bombDur;
+            }
+
+            spawn(snakeBody, foodPos) {
+                // Try to spawn near food
+                let placed = false;
+                let attempts = 0;
+
+                while (!placed && attempts < 15) {
+                    // Random position
+                    this.x = Math.floor(Math.random() * TILE_COUNT_X);
+                    this.y = Math.floor(Math.random() * TILE_COUNT_Y);
+
+                    // Check collision with snake
+                    const hitSnake = snakeBody.some(seg => seg.x === this.x && seg.y === this.y);
+                    if (hitSnake) {
+                        attempts++;
+                        continue;
+                    }
+
+                    // Keep away from food directly (don't overlap) but try to be close
+                    if (this.x === foodPos.x && this.y === foodPos.y) {
+                        attempts++;
+                        continue;
+                    }
+
+                    // Distance to food check (if we want to force closeness)
+                    if (attempts < 10) {
+                        const dx = this.x - foodPos.x;
+                        const dy = this.y - foodPos.y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist > 8) { // If too far, retry
+                            attempts++;
+                            continue;
+                        }
+                    }
+
+                    placed = true;
+                }
+            }
+
+            update() {
+                return (Date.now() - this.spawnTime) < this.duration;
+            }
+
+            draw(ctx) {
+                const x = this.x * GRID_SIZE;
+                const y = this.y * GRID_SIZE;
+                const pulse = Date.now() % 500 < 250;
+
+                ctx.fillStyle = pulse ? COLORS.bombWarn : COLORS.bomb;
+                ctx.beginPath();
+                // Draw a spiky shape or just a distinct circle/box with X
+                ctx.arc(x + GRID_SIZE / 2, y + GRID_SIZE / 2, GRID_SIZE / 2 - 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Draw 'X'
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(x + 4, y + 4);
+                ctx.lineTo(x + GRID_SIZE - 4, y + GRID_SIZE - 4);
+                ctx.moveTo(x + GRID_SIZE - 4, y + 4);
+                ctx.lineTo(x + 4, y + GRID_SIZE - 4);
+                ctx.stroke();
+            }
+        }
+
+        class Dragon {
+            constructor() {
+                this.body = [
+                    { x: 5, y: 10 },
+                    { x: 4, y: 10 },
+                    { x: 3, y: 10 }
+                ]; // Head at 0
+                this.dx = 1;
+                this.dy = 0;
+                this.nextDx = 1;
+                this.nextDy = 0;
+                this.growing = 0;
+            }
+
+            setDir(x, y) {
+                // Prevent reversing
+                if (this.dx === 0 && x !== 0) { // Moving vertical, can turn horizontal
+                    this.nextDx = x;
+                    this.nextDy = 0;
+                } else if (this.dy === 0 && y !== 0) { // Moving horizontal, can turn vertical
+                    this.nextDx = 0;
+                    this.nextDy = y;
+                }
+            }
+
+            update() {
+                this.dx = this.nextDx;
+                this.dy = this.nextDy;
+
+                const head = { x: this.body[0].x + this.dx, y: this.body[0].y + this.dy };
+
+                // Check walls
+                if (head.x < 0 || head.x >= TILE_COUNT_X || head.y < 0 || head.y >= TILE_COUNT_Y) {
+                    return 'crash';
+                }
+
+                // Check self collision (skip tail if handling movement strictly, but simpler to check all except immediate tail which moves away)
+                // Actually, if not growing, tail moves, so head hitting current tail pos is fine IF tail moves away.
+                // But simple check: check all body parts.
+                for (let i = 0; i < this.body.length - 1; i++) { // -1 because tail might move
+                    if (head.x === this.body[i].x && head.y === this.body[i].y) return 'crash';
+                }
+
+                this.body.unshift(head);
+                if (this.growing > 0) {
+                    this.growing--;
+                } else {
+                    this.body.pop();
+                }
+                return 'move';
+            }
+
+            grow() {
+                this.growing++;
+            }
+
+            draw(ctx) {
+                this.body.forEach((seg, i) => {
+                    const isHead = i === 0;
+                    const x = seg.x * GRID_SIZE;
+                    const y = seg.y * GRID_SIZE;
+
+                    if (isHead) {
+                        ctx.fillStyle = COLORS.dragonHead;
+                        ctx.fillRect(x, y, GRID_SIZE, GRID_SIZE);
+
+                        // Eyes
+                        ctx.fillStyle = '#000';
+                        let ex = 0, ey = 0;
+                        if (this.dx === 1) { ex = 12; ey = 4; } // Right
+                        else if (this.dx === -1) { ex = 4; ey = 4; } // Left
+                        else if (this.dy === 1) { ex = 4; ey = 12; } // Down
+                        else { ex = 4; ey = 4; } // Up
+
+                        // Render simple eyes based on direction roughly
+                        if (this.dx !== 0) {
+                            ctx.fillRect(x + (this.dx > 0 ? 12 : 4), y + 4, 4, 4);
+                            ctx.fillRect(x + (this.dx > 0 ? 12 : 4), y + 12, 4, 4);
+                        } else {
+                            ctx.fillRect(x + 4, y + (this.dy > 0 ? 12 : 4), 4, 4);
+                            ctx.fillRect(x + 12, y + (this.dy > 0 ? 12 : 4), 4, 4);
+                        }
+
+                    } else {
+                        ctx.fillStyle = i % 2 === 0 ? COLORS.dragonBody : COLORS.dragonBodyAlt;
+                        ctx.fillRect(x, y, GRID_SIZE, GRID_SIZE);
+                    }
+                });
+            }
+        }
+
+        // --- Game Engine ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Elements
+        const startScreen = document.getElementById('start-screen');
+        const settingsScreen = document.getElementById('settings-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const pauseMenu = document.getElementById('pause-menu');
+        const confirmationModal = document.getElementById('confirmation-modal');
+
+        const scoreEl = document.getElementById('score');
+        const speedEl = document.getElementById('speed');
+        const finalScoreEl = document.getElementById('final-score');
+        const confirmTitleEl = document.getElementById('confirm-title');
+
+        // Settings UI
+        const levelNameEl = document.getElementById('level-name');
+        const levelDescEl = document.getElementById('level-desc');
+        const nextLevelBtn = document.getElementById('next-level');
+        const prevLevelBtn = document.getElementById('prev-level');
+        const ctrlNameEl = document.getElementById('ctrl-name');
+        const nextCtrlBtn = document.getElementById('next-ctrl');
+        const prevCtrlBtn = document.getElementById('prev-ctrl');
+        const startInstructionsEl = document.getElementById('start-instructions');
+
+        const sizeNameEl = document.getElementById('size-name');
+        const nextSizeBtn = document.getElementById('next-size');
+        const prevSizeBtn = document.getElementById('prev-size');
+
+        const settingsBtn = document.getElementById('settings-btn');
+        const sBackBtn = document.getElementById('s-back-btn');
+
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const quitGameOverBtn = document.getElementById('quit-game-over-btn');
+
+        const pauseBtnUi = document.getElementById('pause-btn-ui');
+        const resumeBtn = document.getElementById('resume-btn');
+        const restartMenuBtn = document.getElementById('restart-menu-btn');
+        const quitMenuBtn = document.getElementById('quit-menu-btn');
+        const confirmYesBtn = document.getElementById('confirm-yes-btn');
+        const confirmNoBtn = document.getElementById('confirm-no-btn');
+
+        let gameLoopId;
+        let lastTime = 0;
+        let tickAccumulator = 0;
+        let tickRate = BASE_SPEED_MS;
+
+        let dragon;
+        let food;
+        let bombs = [];
+        let bombTimer = 0;
+        let score = 0;
+        let foodEaten = 0;
+        let particles = [];
+
+        // Game States
+        let isPlaying = false;
+        let isPaused = false;
+        let pendingAction = null; // 'restart' or 'quit'
+        let menuCursor = 0;
+
+        function getGameState() {
+            if (!confirmationModal.classList.contains('hidden')) return 'CONFIRM';
+            if (!settingsScreen.classList.contains('hidden')) return 'SETTINGS';
+            if (!pauseMenu.classList.contains('hidden')) return 'PAUSE_MENU';
+            if (!gameOverScreen.classList.contains('hidden')) return 'GAMEOVER';
+            if (!startScreen.classList.contains('hidden')) return 'START';
+            if (isPlaying && !isPaused) return 'PLAYING';
+            return 'UNKNOWN';
+        }
+
+        // Helper to get interactables for current state
+        function getInteractables() {
+            const state = getGameState();
+            switch (state) {
+                case 'START': return [startBtn, settingsBtn];
+                case 'SETTINGS': return [
+                    document.querySelectorAll('.setting-row')[0],
+                    document.querySelectorAll('.setting-row')[1],
+                    document.querySelectorAll('.setting-row')[2], // Size
+                    sBackBtn
+                ];
+                case 'PAUSE_MENU': return [resumeBtn, restartMenuBtn, quitMenuBtn];
+                case 'GAMEOVER': return [restartBtn, quitGameOverBtn];
+                case 'CONFIRM': return [confirmYesBtn, confirmNoBtn];
+                default: return [];
+            }
+        }
+
+        function updateHighlights() {
+            // Clear all highlights
+            document.querySelectorAll('.btn, .setting-row').forEach(el => el.classList.remove('selected'));
+
+            const interactables = getInteractables();
+            if (interactables.length === 0) return;
+
+            // Safety check and wrap around
+            if (menuCursor < 0) menuCursor = interactables.length - 1;
+            if (menuCursor >= interactables.length) menuCursor = 0;
+
+            const target = interactables[menuCursor];
+            if (target && target.classList) target.classList.add('selected');
+        }
+
+        // Reset cursor when switching screens
+        function resetNavigation() {
+            menuCursor = 0;
+            updateHighlights();
+        }
+
+        function resizeGame() {
+            const settings = DIFFICULTY[currentDifficultyIdx];
+            GRID_SIZE = settings.gridSize; // Ensure we use current grid size preference
+
+            // Calculate available space
+            const hudHeight = document.getElementById('ui-layer').offsetHeight;
+
+            if (mapSizeSetting === 'FULL' || mapSizeSetting === 'SQUARE') {
+                const availableW = window.innerWidth - 20; // Margin safety
+                const availableH = window.innerHeight - hudHeight - 20;
+
+                // Snap to grid
+                let cols = Math.floor(availableW / GRID_SIZE);
+                let rows = Math.floor(availableH / GRID_SIZE);
+
+                if (mapSizeSetting === 'SQUARE') {
+                    const minDim = Math.min(cols, rows);
+                    cols = minDim;
+                    rows = minDim;
+                }
+
+                TILE_COUNT_X = Math.max(10, cols);
+                TILE_COUNT_Y = Math.max(10, rows);
+            } else {
+                // Fixed Size
+                const size = parseInt(mapSizeSetting);
+                TILE_COUNT_X = size;
+                TILE_COUNT_Y = size;
+            }
+
+            CANVAS_WIDTH = TILE_COUNT_X * GRID_SIZE;
+            CANVAS_HEIGHT = TILE_COUNT_Y * GRID_SIZE;
+
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = CANVAS_HEIGHT;
+        }
+
+        function initGame() {
+            // Apply Settings first to get GRID_SIZE
+            const settings = DIFFICULTY[currentDifficultyIdx];
+            // We call resizeGame to set dimensions based on current difficulty GridSize
+            resizeGame();
+
+            // Re-apply just in case resize didn't set everything or for clarity
+            GRID_SIZE = settings.gridSize;
+            // TILE_COUNT updated in resizeGame
+
+            dragon = new Dragon();
+            food = new Food(dragon.body);
+            bombs = [];
+            bombTimer = 0;
+
+            score = 0;
+            foodEaten = 0;
+            tickRate = BASE_SPEED_MS * settings.speedMult;
+            particles = [];
+            updateHUD();
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            pauseMenu.classList.add('hidden');
+            confirmationModal.classList.add('hidden');
+            settingsScreen.classList.add('hidden'); // Ensure settings screen is hidden
+
+            AudioSys.init();
+            isPlaying = true;
+            isPaused = false;
+            lastTime = performance.now();
+            tickAccumulator = 0;
+            gameLoop(lastTime);
+        }
+
+        // Settings Logic
+        function updateSettingsUI() {
+            const s = DIFFICULTY[currentDifficultyIdx];
+            levelNameEl.innerText = s.name;
+            levelDescEl.innerText = s.desc;
+            ctrlNameEl.innerText = controlScheme;
+
+            let sizeLabel = mapSizeSetting;
+            if (mapSizeSetting === 'FULL') sizeLabel = 'FULL SCREEN';
+            else if (mapSizeSetting === 'SQUARE') sizeLabel = 'MAX SQUARE';
+            else sizeLabel = mapSizeSetting + ' x ' + mapSizeSetting;
+            sizeNameEl.innerText = sizeLabel;
+
+            // Update Start Screen Instructions
+            if (controlScheme === 'WASD') {
+                startInstructionsEl.innerHTML = 'Use WASD Keys to Move<br>Eat Small Dragons to Grow<br>Avoid Walls & Your Tail';
+            } else {
+                startInstructionsEl.innerHTML = 'Use Arrow Keys to Move<br>Eat Small Dragons to Grow<br>Avoid Walls & Your Tail';
+            }
+
+            // Highlight selected row handled by updateHighlights() for consistency
+            updateHighlights();
+        }
+
+        function changeLevel(dir) {
+            currentDifficultyIdx += dir;
+            if (currentDifficultyIdx < 0) currentDifficultyIdx = 4;
+            if (currentDifficultyIdx > 4) currentDifficultyIdx = 0;
+
+            GameStorage.save('difficulty', currentDifficultyIdx);
+            updateSettingsUI();
+        }
+
+        function toggleControls() {
+            if (controlScheme === 'ARROWS') controlScheme = 'WASD';
+            else if (controlScheme === 'WASD') controlScheme = 'BOTH';
+            else controlScheme = 'ARROWS';
+
+            GameStorage.save('controlScheme', controlScheme);
+            updateSettingsUI();
+            updateInstructions();
+        }
+
+        function toggleScreenSize() {
+            if (mapSizeSetting === 'FULL') mapSizeSetting = 'SQUARE';
+            else if (mapSizeSetting === 'SQUARE') mapSizeSetting = '20';
+            else if (mapSizeSetting === '20') mapSizeSetting = '30';
+            else mapSizeSetting = 'FULL';
+
+            GameStorage.save('mapSize', mapSizeSetting);
+            updateSettingsUI();
+            // Apply resize immediately to see effect if background visible?
+            // But usually we are in settings. We should apply when game starts or settings close.
+            // Actually initGame calls resizeGame, so fine. But pure resize listener might overrule?
+            // Logic in resizeGame() handles the flag, so we just need to call it if we want immediate feedback
+            // or wait. Since settings screen covers, it's fine.
+        }
+
+        settingsBtn.addEventListener('click', () => {
+            menuCursor = 0;
+            updateSettingsUI();
+            startScreen.classList.add('hidden');
+            settingsScreen.classList.remove('hidden');
+            resetNavigation(); // Ensure navigation is reset for settings screen
+        });
+
+        sBackBtn.addEventListener('click', () => {
+            settingsScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            resetNavigation(); // Ensure navigation is reset for start screen
+        });
+
+        nextLevelBtn.addEventListener('click', () => changeLevel(1));
+        prevLevelBtn.addEventListener('click', () => changeLevel(-1));
+
+        nextCtrlBtn.addEventListener('click', () => toggleControls());
+        prevCtrlBtn.addEventListener('click', () => toggleControls());
+
+        nextSizeBtn.addEventListener('click', () => toggleScreenSize());
+        prevSizeBtn.addEventListener('click', () => toggleScreenSize());
+
+        function togglePause() {
+            if (!isPlaying || confirmationModal.classList.contains('hidden') === false) return; // Don't toggle if confirming
+
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseMenu.classList.remove('hidden');
+                lastTime = 0; // Reset lastTime so we don't jump huge dt on resume
+                resetNavigation(); // Reset navigation for pause menu
+            } else {
+                pauseMenu.classList.add('hidden');
+                lastTime = performance.now();
+                gameLoop(lastTime);
+            }
+        }
+
+        function showConfirmation(action) {
+            pendingAction = action;
+            pauseMenu.classList.add('hidden'); // Hide pause menu
+            confirmationModal.classList.remove('hidden');
+
+            if (action === 'restart') {
+                confirmTitleEl.innerText = "RESTART GAME?";
+            } else if (action === 'quit') {
+                confirmTitleEl.innerText = "QUIT TO MENU?";
+            }
+            resetNavigation(); // Reset navigation for confirmation modal
+        }
+
+        function handleConfirmation(result) {
+            confirmationModal.classList.add('hidden');
+            if (result) {
+                // Yes
+                if (pendingAction === 'restart') {
+                    initGame();
+                } else if (pendingAction === 'quit') {
+                    isPlaying = false;
+                    isPaused = false;
+                    startScreen.classList.remove('hidden');
+                }
+            } else {
+                // No - return to pause menu
+                pauseMenu.classList.remove('hidden');
+            }
+            pendingAction = null;
+            resetNavigation(); // Reset navigation after confirmation
+        }
+        function gameOver() {
+            isPlaying = false;
+            AudioSys.playCrash();
+            finalScoreEl.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+            resetNavigation(); // Reset navigation for game over screen
+        }
+
+        function updateHUD() {
+            scoreEl.innerText = score;
+            const multiplier = ((BASE_SPEED_MS * DIFFICULTY[currentDifficultyIdx].speedMult) / tickRate).toFixed(1);
+            speedEl.innerText = multiplier;
+        }
+
+        function spawnParticles(x, y) {
+            const cx = x * GRID_SIZE + GRID_SIZE / 2;
+            const cy = y * GRID_SIZE + GRID_SIZE / 2;
+            for (let i = 0; i < 8; i++) {
+                particles.push(new Particle(cx, cy));
+            }
+        }
+
+        function update(dt) {
+            if (!isPlaying || isPaused) return;
+
+            // Bomb Spawning Logic (Hard/Super Hard)
+            const settings = DIFFICULTY[currentDifficultyIdx];
+            if (settings.bombs) {
+                // Remove expired bombs
+                bombs = bombs.filter(b => b.update());
+
+                // Check timer to spawn new batch
+                // Logic: 5 sec active, maybe 5 sec off? Or Random?
+                // Spec says "appear ... for 5 sec".
+                // Let's just randomly spawn a batch if none exist, or periodically.
+                // "Usually close to small dragon"
+
+                if (bombs.length === 0 && Math.random() < 0.01) { // Low chance per frame (~60/s) -> ~1s-2s wait
+                    const count = Math.floor(Math.random() * (settings.bombCount[1] - settings.bombCount[0] + 1)) + settings.bombCount[0];
+                    for (let k = 0; k < count; k++) {
+                        bombs.push(new Bomb(dragon.body, food, settings.bombCount)); // bombCount pass just for fun, unused in constructor arg really
+                    }
+                }
+            }
+
+            // Particle logic (visual only, runs every frame)
+            // We can update particles here or in draw, but let's do it here based on dt? 
+            // Simpler for this small game to update particles per frame in draw loop or separated.
+            // Let's stick to update loop for logic.
+
+            // Game Logic Tick
+            tickAccumulator += dt;
+            if (tickAccumulator >= tickRate) {
+                tickAccumulator -= tickRate;
+
+                // Update Dragon
+                const result = dragon.update();
+                if (result === 'crash') {
+                    gameOver();
+                    return;
+                }
+
+                const head = dragon.body[0];
+
+                // Check Bomb Collision
+                if (bombs.some(b => b.x === head.x && b.y === head.y)) {
+                    gameOver();
+                    return;
+                }
+
+                // Check Food
+                if (head.x === food.x && head.y === food.y) {
+                    // Eat
+                    dragon.grow();
+                    foodEaten++;
+                    score += Math.floor(10 * multiplierScore());
+                    spawnParticles(food.x, food.y);
+                    AudioSys.playEat();
+
+                    // Speed up?
+                    if (foodEaten % SPEED_INCREMENT_STEP === 0) {
+                        tickRate *= SPEED_INCREMENT_PCT;
+                    }
+
+                    food = new Food(dragon.body); // respawn
+                    updateHUD();
+                } else {
+                    // Check Food Timer
+                    if (!food.update()) {
+                        food = new Food(dragon.body); // respawn if expired
+                    }
+                }
+            }
+        }
+
+        function multiplierScore() {
+            return (BASE_SPEED_MS * DIFFICULTY[currentDifficultyIdx].speedMult) / tickRate;
+        }
+
+        function draw() {
+            // Clear
+            ctx.fillStyle = COLORS.bg;
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            // Draw Grid if enabled
+            if (DIFFICULTY[currentDifficultyIdx].showGrid) {
+                ctx.strokeStyle = COLORS.grid;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let x = 0; x <= CANVAS_WIDTH; x += GRID_SIZE) {
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, CANVAS_HEIGHT);
+                }
+                for (let y = 0; y <= CANVAS_HEIGHT; y += GRID_SIZE) {
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(CANVAS_WIDTH, y);
+                }
+                ctx.stroke();
+            }
+
+            // Draw entities
+            if (food) food.draw(ctx);
+            bombs.forEach(b => b.draw(ctx));
+            if (dragon) dragon.draw(ctx);
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                particles[i].draw(ctx);
+                if (particles[i].life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function gameLoop(timestamp) {
+            if (!isPlaying || isPaused) {
+                // Keep requesting frame if paused to allow input processing if needed, 
+                // but for this simple loop we can stop. 
+                // However, to keep particles rendered or simple to resume, 
+                // we can just exit and ensure we restart loop on resume.
+                // BUT, if we stop requesting, we can't render the paused state background if we wanted to change it.
+                // Let's just exit if paused, resume calls gameLoop again.
+                return;
+            }
+
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Input Handling
+        window.addEventListener('keydown', (e) => {
+            const state = getGameState();
+
+            // Global Shortcuts
+            if (e.key === 'Escape') {
+                if (state === 'SETTINGS') {
+                    sBackBtn.click();
+                } else if (state === 'CONFIRM') {
+                    handleConfirmation(false); // Cancel
+                } else if (isPlaying || state === 'PAUSE_MENU') {
+                    togglePause();
+                }
+                resetNavigation();
+                return;
+            }
+
+            // Menu Navigation (Up/Down)
+            if (['START', 'SETTINGS', 'PAUSE_MENU', 'GAMEOVER', 'CONFIRM'].includes(state)) {
+                if (e.key === 'ArrowUp') {
+                    menuCursor--;
+                    updateHighlights();
+                }
+                if (e.key === 'ArrowDown') {
+                    menuCursor++;
+                    updateHighlights();
+                }
+                // Wrap around logic is in updateHighlights
+
+                if (e.key === 'Enter') {
+                    // Activate Selected
+                    const interactables = getInteractables();
+                    const target = interactables[menuCursor];
+                    if (target === document.querySelectorAll('.setting-row')[0]) { /* Do nothing, use Arrows */ }
+                    else if (target === document.querySelectorAll('.setting-row')[1]) { /* Do nothing */ }
+                    else if (target === document.querySelectorAll('.setting-row')[2]) { /* Do nothing */ }
+                    else if (target) target.click();
+
+                    // Reset nav if context changes (but click might do it)
+                    setTimeout(resetNavigation, 50); // Small delay to let UI switch
+                }
+            }
+
+            // Context-Aware Inputs & Space/Secondary Actions
+            switch (state) {
+                case 'START':
+                    if (e.code === 'Space') startBtn.click();
+                    if (e.code === 'KeyS') settingsBtn.click();
+                    break;
+
+                case 'SETTINGS':
+                    if (e.code === 'Space') sBackBtn.click();
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                        const interactables = getInteractables();
+                        const target = interactables[menuCursor];
+                        const dir = e.key === 'ArrowRight' ? 1 : -1;
+
+                        if (target === document.querySelectorAll('.setting-row')[0]) changeLevel(dir);
+                        if (target === document.querySelectorAll('.setting-row')[1]) toggleControls();
+                        if (target === document.querySelectorAll('.setting-row')[2]) toggleScreenSize();
+                    }
+                    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) e.preventDefault();
+                    break;
+
+                case 'PAUSE_MENU':
+                    if (e.code === 'Space') togglePause(); // Resume
+                    if (e.code === 'KeyR') showConfirmation('restart');
+                    if (e.code === 'KeyQ') showConfirmation('quit');
+                    break;
+
+                case 'CONFIRM':
+                    if (e.code === 'Space') handleConfirmation(true); // Yes
+                    // Q/R disable here
+                    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'Enter') e.preventDefault(); // Lock navigation
+                    break;
+
+                case 'GAMEOVER':
+                    if (e.code === 'Space') restartBtn.click();
+                    if (e.code === 'KeyR') restartBtn.click();
+                    if (e.code === 'KeyQ') quitGameOverBtn.click();
+                    break;
+
+                case 'PLAYING':
+                    // Gameplay Controls
+
+                    // Smart Turn Logic (SUPER EASY Only)
+                    if (e.code === 'Space' && DIFFICULTY[currentDifficultyIdx].name === 'SUPER EASY') {
+                        const head = dragon.body[0];
+                        const dx = dragon.dx;
+                        const dy = dragon.dy;
+
+                        // Current movement axis
+                        const isHorizontal = dx !== 0;
+
+                        let targetDir = null; // {x, y}
+
+                        if (isHorizontal) {
+                            if (food.y < head.y) targetDir = { x: 0, y: -1 }; // Up
+                            else if (food.y > head.y) targetDir = { x: 0, y: 1 }; // Down
+                            else {
+                                // Food is on same row. 
+                                // Check if behind?
+                                // If dx=1 (Right) and food.x < head.x -> Behind
+                                // If dx=-1 (Left) and food.x > head.x -> Behind
+                                const isBehind = (dx === 1 && food.x < head.x) || (dx === -1 && food.x > head.x);
+                                if (isBehind) {
+                                    // Turn random up/down
+                                    targetDir = Math.random() < 0.5 ? { x: 0, y: -1 } : { x: 0, y: 1 };
+                                }
+                                // Else it's ahead, do nothing.
+                            }
+                        } else {
+                            // Vertical
+                            if (food.x < head.x) targetDir = { x: -1, y: 0 }; // Left
+                            else if (food.x > head.x) targetDir = { x: 1, y: 0 }; // Right
+                            else {
+                                // Food is on same col
+                                const isBehind = (dy === 1 && food.y < head.y) || (dy === -1 && food.y > head.y);
+                                if (isBehind) {
+                                    targetDir = Math.random() < 0.5 ? { x: -1, y: 0 } : { x: 1, y: 0 };
+                                }
+                            }
+                        }
+
+                        if (targetDir) {
+                            dragon.setDir(targetDir.x, targetDir.y);
+                        }
+                    }
+
+                    // Prevent default scrolling for arrow keys if using arrows or both
+                    if ((controlScheme === 'ARROWS' || controlScheme === 'BOTH') && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) > -1) {
+                        e.preventDefault();
+                    }
+
+                    if (controlScheme === 'ARROWS' || controlScheme === 'BOTH') {
+                        switch (e.key) {
+                            case 'ArrowUp': dragon.setDir(0, -1); break;
+                            case 'ArrowDown': dragon.setDir(0, 1); break;
+                            case 'ArrowLeft': dragon.setDir(-1, 0); break;
+                            case 'ArrowRight': dragon.setDir(1, 0); break;
+                        }
+                    }
+
+                    if (controlScheme === 'WASD' || controlScheme === 'BOTH') {
+                        switch (e.code) {
+                            case 'KeyW': dragon.setDir(0, -1); break;
+                            case 'KeyS': dragon.setDir(0, 1); break;
+                            case 'KeyA': dragon.setDir(-1, 0); break;
+                            case 'KeyD': dragon.setDir(1, 0); break;
+                        }
+                    }
+                    break;
+            }
+        });
+
+        // Initial Highlight
+        resetNavigation();
+
+        // Reset Settings Handler
+        document.getElementById('reset-settings-btn').addEventListener('click', () => {
+            if (confirm("Reset all settings to default?")) {
+                GameStorage.reset();
+            }
+        });
+
+        startBtn.addEventListener('click', initGame);
+        restartBtn.addEventListener('click', initGame);
+        quitGameOverBtn.addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            isPlaying = false;
+            isPaused = false;
+        });
+
+        // Pause Menu & Confirmation Handlers
+        pauseBtnUi.addEventListener('click', () => {
+            // If already paused, this might be obscured, but if not:
+            togglePause();
+            // Remove focus from button to prevent spacebar triggering it again
+            pauseBtnUi.blur();
+        });
+
+        resumeBtn.addEventListener('click', togglePause);
+
+        restartMenuBtn.addEventListener('click', () => showConfirmation('restart'));
+        quitMenuBtn.addEventListener('click', () => showConfirmation('quit'));
+
+        confirmYesBtn.addEventListener('click', () => handleConfirmation(true));
+        confirmNoBtn.addEventListener('click', () => handleConfirmation(false));
+
+        // Resize Listener
+        window.addEventListener('resize', () => {
+            // Should pause game or handle resize gracefully?
+            // For now, simple resize. If playing, it might look weird if snake is out of bounds, 
+            // but next frame will catch logic. 
+            // Ideally restart or pause. Let's Pause if playing.
+            if (isPlaying && !isPaused) {
+                togglePause();
+            }
+            resizeGame();
+        });
+
+        // Initial Resize
+        resizeGame();
+
+        // Initial Render
+        ctx.fillStyle = COLORS.bg;
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    </script>
+</body>
+
+</html>
